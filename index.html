@@ -47,7 +47,7 @@ label.fld{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font
 .tabs button{background:transparent;border:0;padding:9px 16px;font:15px 'Frank Ruhl Libre',serif;cursor:pointer;border-radius:8px 8px 0 0;color:var(--muted)}
 .tabs button.on{background:#efe6d2;color:var(--ink);font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{border:1px solid var(--accent);color:var(--accent);border-radius:20px;padding:6px 14px;cursor:pointer;font-size:14px;background:#fff}
+.chip{border:1px solid var(--accent);color:var(--accent);border-radius:20px;padding:8px 14px;cursor:pointer;font-size:14px;background:#fff;display:inline-flex;align-items:center;min-height:34px;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
 .chip.on{background:var(--accent);color:#fff}
 .status{min-height:20px;font-size:13.5px;color:var(--muted);margin-top:8px}
 .status.err{color:var(--danger)}
@@ -334,7 +334,7 @@ function renderEditor(){
   <div class="duo"><div>
    <label class="fld">Text placement</label>
    <div class="chips"><span class="chip ${p.placement==="panel"?"on":""}" data-place="panel">Box on the picture</span><span class="chip ${p.placement==="separate"?"on":""}" data-place="separate">Separate page</span></div>
-   ${p.placement==="panel"?`<div class="chips"><span class="chip ${p.boxPos&&Math.abs(p.boxPos.w-.9)<.04?"on":""}" data-size="banner">Wide banner</span><span class="chip ${p.boxPos&&Math.abs(p.boxPos.w-.62)<.04?"on":""}" data-size="std">Standard</span><span class="chip ${p.boxPos&&Math.abs(p.boxPos.w-.42)<.04?"on":""}" data-size="cap">Caption</span><span class="chip ${p.boxPos&&Math.abs(p.boxPos.w-.3)<.04?"on":""}" data-size="note">Small note</span><span class="chip" data-box="smart">Place smartly</span></div><div class="chips"><span class="chip ${p.boxPos&&p.boxPos.x>=0.2&&p.boxPos.x<=0.75&&p.boxPos.y>=0.1&&p.boxPos.y<=0.5?"on":""}" data-box="center">Center</span><span class="chip ${p.boxPos&&p.boxPos.x<0.45&&p.boxPos.y<0.45?"on":""}" data-box="tl">Top left</span><span class="chip ${p.boxPos&&p.boxPos.x>0.45&&p.boxPos.y<0.45?"on":""}" data-box="tr">Top right</span><span class="chip ${p.boxPos&&p.boxPos.x<0.45&&p.boxPos.y>0.45?"on":""}" data-box="bl">Bottom left</span><span class="chip ${p.boxPos&&p.boxPos.x>0.45&&p.boxPos.y>0.45?"on":""}" data-box="br">Bottom right</span><span class="chip ${!p.boxPos?"on":""}" data-box="back">Floating over picture</span></div><div class="muted" style="font-size:11px;margin-top:4px">Tap a size and the box drops onto the quietest spot of the picture; "Place smartly" re-finds it for the size you have. Drag to fine-tune; wherever you put it is remembered.</div>`:""}
+   ${p.placement==="panel"?`<div class="chips"><span class="chip ${p.boxSizeKey==="banner"?"on":""}" data-size="banner">Wide banner</span><span class="chip ${p.boxSizeKey==="std"?"on":""}" data-size="std">Standard</span><span class="chip ${p.boxSizeKey==="cap"?"on":""}" data-size="cap">Caption</span><span class="chip ${p.boxSizeKey==="note"?"on":""}" data-size="note">Small note</span><span class="chip" data-box="smart">Place smartly</span></div><div class="chips"><span class="chip ${p.boxPosKey==="center"?"on":""}" data-box="center">Center</span><span class="chip ${p.boxPosKey==="tl"?"on":""}" data-box="tl">Top left</span><span class="chip ${p.boxPosKey==="tr"?"on":""}" data-box="tr">Top right</span><span class="chip ${p.boxPosKey==="bl"?"on":""}" data-box="bl">Bottom left</span><span class="chip ${p.boxPosKey==="br"?"on":""}" data-box="br">Bottom right</span><span class="chip ${(!p.boxPos&&!p.boxPosKey)||p.boxPosKey==="back"?"on":""}" data-box="back">Floating over picture</span></div><div class="muted" style="font-size:11px;margin-top:4px">Tap a size and the box drops onto the quietest spot of the picture; "Place smartly" re-finds it for the size you have. Drag to fine-tune; wherever you put it is remembered.</div>`:""}
    <label class="fld">Poster language</label>
    <div class="chips"><span class="chip ${p.textLang==="he"?"on":""}" data-lang="he">Hebrew</span><span class="chip ${p.textLang==="en"?"on":""}" data-lang="en">English</span><span class="chip ${p.textLang==="both"?"on":""}" data-lang="both">Both</span></div>
    <label class="fld">Print size</label>
@@ -378,7 +378,7 @@ function wireEditor(p){
  const rn=document.getElementById("roughNote");if(rn)rn.oninput=()=>{p.roughNote=rn.value;save()};
  viewEl.querySelectorAll("[data-tone]").forEach(ch=>{ch.onclick=()=>{p.toneKey=ch.dataset.tone;viewEl.querySelectorAll("[data-tone]").forEach(x=>x.classList.toggle("on",x.dataset.tone===p.toneKey));save()}});
  document.getElementById("btnPolish").onclick=()=>polishText(p,save);
- viewEl.querySelectorAll("[data-box]").forEach(ch=>{ch.onclick=async()=>{const k=ch.dataset.box;if(k==="smart"){await applySmartPlace(p);return}if(k==="center")p.boxPos={x:.25,y:.18,w:.5};else if(k==="back")p.boxPos=null;else p.boxPos={tl:{x:.06,y:.05,w:.5},tr:{x:.44,y:.05,w:.5},bl:{x:.06,y:.55,w:.5},br:{x:.44,y:.55,w:.5}}[k];save();renderEditor();if(p.placement==="panel")refreshPreview(p)}});viewEl.querySelectorAll("[data-size]").forEach(ch=>{ch.onclick=()=>applyBoxSize(p,ch.dataset.size)});
+ viewEl.querySelectorAll("[data-box]").forEach(ch=>{ch.onclick=async()=>{const k=ch.dataset.box;if(k==="smart"){ch.classList.add("on");await applySmartPlace(p);return}if(k==="center"){p.boxPos={x:.25,y:.18,w:.5};p.boxPosKey="center"}else if(k==="back"){p.boxPos=null;p.boxPosKey="back"}else{p.boxPos={tl:{x:.06,y:.05,w:.5},tr:{x:.44,y:.05,w:.5},bl:{x:.06,y:.55,w:.5},br:{x:.44,y:.55,w:.5}}[k];p.boxPosKey=k}save();renderEditor();if(p.placement==="panel")refreshPreview(p)}});viewEl.querySelectorAll("[data-size]").forEach(ch=>{ch.onclick=()=>applyBoxSize(p,ch.dataset.size)});
  viewEl.querySelectorAll("[data-lang]").forEach(ch=>ch.onclick=()=>{p.textLang=ch.dataset.lang;viewEl.querySelectorAll("[data-lang]").forEach(x=>x.classList.toggle("on",x.dataset.lang===p.textLang));save();renderEditor()});
  document.getElementById("sizeSel").onchange=e=>{p.sizeKey=e.target.value;save();renderEditor()};
  document.getElementById("inclExpl").onchange=e=>{p.includeExplanation=e.target.checked;save();renderEditor()};
@@ -524,17 +524,29 @@ function smartBox(wFrac){
   src.src=base.src;
  })
 }
+/* shared box-drag state: re-renders never stack document-level listeners */
+const BOXDRAG={mode:null,p:null,pn:null,grip:null,applyBox:null,bx:0,by:0,bx0:0,by0:0,bw0:0};
+function boxDragStart(cx,cy,target){const D=BOXDRAG;if(!D.pn||!D.p)return;D.mode=(target===D.grip)?"size":"move";const prev=document.getElementById("preview");const pr=prev?prev.getBoundingClientRect():null;if(!pr||!pr.width)return;if(!D.p.boxPos)D.p.boxPos={x:.06,y:.5,w:.88};D.bx0=D.p.boxPos.x;D.by0=D.p.boxPos.y;D.bw0=D.p.boxPos.w;D.bx=cx;D.by=cy;D.pn.classList.add("dragging")}
+function boxDragMove(cx,cy){const D=BOXDRAG;if(!D.mode||!D.pn||!D.p||!D.p.boxPos)return;const prev=document.getElementById("preview");if(!prev)return;const pr=prev.getBoundingClientRect();if(!pr.width)return;const dx=(cx-D.bx)/pr.width,dy=(cy-D.by)/pr.height;if(D.mode==="move"){D.p.boxPos.x=Math.min(Math.max(0,D.bx0+dx),1-D.bw0);const phF=D.pn.offsetHeight/pr.height;D.p.boxPos.y=Math.min(Math.max(0,D.by0+dy),Math.max(0,1-phF))}else{D.p.boxPos.w=Math.min(Math.max(0.25,D.bw0+dx),1-D.p.boxPos.x)}if(D.applyBox)D.applyBox()}
+function boxDragEnd(){const D=BOXDRAG;if(!D.mode)return;D.mode=null;if(D.pn)D.pn.classList.remove("dragging");if(D.p){D.p.boxPosKey=null;D.p.boxSizeKey=null;save()}}
+if(!window.__mashalDragBound){window.__mashalDragBound=true;
+ document.addEventListener("touchmove",e=>{if(!BOXDRAG.mode)return;const t=e.touches[0];boxDragMove(t.clientX,t.clientY);e.preventDefault()},{passive:false});
+ document.addEventListener("touchend",boxDragEnd);document.addEventListener("touchcancel",boxDragEnd);
+ document.addEventListener("mousemove",e=>{if(BOXDRAG.mode)boxDragMove(e.clientX,e.clientY)});
+ document.addEventListener("mouseup",boxDragEnd);
+}
 async function applyBoxSize(p,k){
  const w=BOX_SIZES[k];if(!w)return;
- p.boxPos={x:p.boxPos?p.boxPos.x:.06,y:p.boxPos?p.boxPos.y:.45,w:w};
- upsertProject(p);renderEditor();if(p.placement==="panel")refreshPreview(p);
- await new Promise(r=>setTimeout(r,80));
+ p.boxSizeKey=k;p.boxPosKey=null;
  p.boxPos=await smartBox(w);
  upsertProject(p);renderEditor();if(p.placement==="panel")refreshPreview(p);
 }
 async function applySmartPlace(p){
  const w=p.boxPos?p.boxPos.w:.62;
+ p.boxPosKey=null;
+ setStatus("Finding the quietest spot…");
  p.boxPos=await smartBox(w);
+ setStatus("");
  upsertProject(p);renderEditor();if(p.placement==="panel")refreshPreview(p);
 }
 function refreshPreview(p){
@@ -548,16 +560,9 @@ function refreshPreview(p){
   const pn=prev.querySelector(".panel");const grip=document.createElement("div");grip.className="grip";grip.textContent="\u25e2";pn.appendChild(grip);
   const applyBox=()=>{if(!p.boxPos){pn.style.left="6%";pn.style.right="6%";pn.style.top="50%";pn.style.width="auto";pn.style.transform="translateY(-50%)"}else{pn.style.left=(p.boxPos.x*100).toFixed(2)+"%";pn.style.top=(p.boxPos.y*100).toFixed(2)+"%";pn.style.width=(p.boxPos.w*100).toFixed(2)+"%";pn.style.right="auto";pn.style.transform="none"}};
   applyBox();
-  let bmode=null,bx=0,by=0,bx0=0,by0=0,bw0=0;
-  const startAt=(cx,cy,target)=>{bmode=(target===grip)?"size":"move";const pr=prev.getBoundingClientRect();const b=pn.getBoundingClientRect();if(!p.boxPos)p.boxPos={x:.06,y:.5,w:.88};bx0=p.boxPos.x;by0=p.boxPos.y;bw0=p.boxPos.w;bx=cx;by=cy;pn.classList.add("dragging")};
-  const moveAt=(cx,cy)=>{if(!bmode)return;const pr=prev.getBoundingClientRect();const dx=(cx-bx)/pr.width,dy=(cy-by)/pr.height;if(bmode==="move"){p.boxPos.x=Math.min(Math.max(0,bx0+dx),1-bw0);const phF=pn.offsetHeight/pr.height;p.boxPos.y=Math.min(Math.max(0,by0+dy),Math.max(0,1-phF))}else{p.boxPos.w=Math.min(Math.max(0.25,bw0+dx),1-p.boxPos.x)}applyBox()};
-  const endAt=()=>{if(bmode){bmode=null;pn.classList.remove("dragging");save()}};
-  pn.addEventListener("touchstart",e=>{const t=e.touches[0];startAt(t.clientX,t.clientY,e.target);e.preventDefault()},{passive:false});
-  document.addEventListener("touchmove",e=>{if(!bmode)return;const t=e.touches[0];moveAt(t.clientX,t.clientY);e.preventDefault()},{passive:false});
-  document.addEventListener("touchend",endAt);document.addEventListener("touchcancel",endAt);
-  pn.addEventListener("mousedown",e=>{startAt(e.clientX,e.clientY,e.target);e.preventDefault()});
-  document.addEventListener("mousemove",e=>{moveAt(e.clientX,e.clientY)});
-  document.addEventListener("mouseup",endAt);
+  BOXDRAG.p=p;BOXDRAG.pn=pn;BOXDRAG.grip=grip;BOXDRAG.applyBox=applyBox;BOXDRAG.mode=null;
+  pn.addEventListener("touchstart",e=>{const t=e.touches[0];boxDragStart(t.clientX,t.clientY,e.target);e.preventDefault()},{passive:false});
+  pn.addEventListener("mousedown",e=>{boxDragStart(e.clientX,e.clientY,e.target);e.preventDefault()});
  }else{
   prev.innerHTML=`<img src="${img.src}" alt="poster preview"><div class="muted center" style="padding:6px;font-size:12px">Separate-page mode: the text page is added at print time.</div>`;
  }
