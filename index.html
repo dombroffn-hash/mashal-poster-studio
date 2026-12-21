@@ -105,6 +105,11 @@ const SIZES={
  "A1":{label:"A1 (23.4 x 33.1 in)",w:23.4,h:33.1,ar:"2:3"},
  "A0":{label:"A0 (33.1 x 46.8 in)",w:33.1,h:46.8,ar:"2:3"}
 };
+const TONES=[
+ {k:"classic",l:"Classic",d:"timeless and dignified, the voice of a classic sefer"},
+ {k:"formal",l:"Formal",d:"polished and formal, clear well-built paragraphs"},
+ {k:"casual",l:"Casual",d:"warm and conversational, like telling it over at the table"},
+ {k:"punchy",l:"Punchy",d:"tight and punchy, short clear sentences, no flourishes"}];
 const STYLES={
  "oil":{label:"Oil painting",d:"classical oil painting, rich texture, dramatic warm lighting, museum quality"},
  "watercolor":{label:"Watercolor",d:"loose watercolor painting, soft washes, visible paper texture, gentle palette"},
@@ -126,7 +131,7 @@ function setKey(k){if(k)localStorage.setItem(LS_KEY,k);else localStorage.removeI
 function keyDot(){const d=document.getElementById("keydot");d.textContent=getKey()?"key saved":"no key yet"}
 function getProject(id){return loadProjects().find(p=>p.id===id)}
 function upsertProject(p){const l=loadProjects();const i=l.findIndex(x=>x.id===p.id);p.updatedAt=Date.now();if(i>=0)l[i]=p;else l.push(p);saveProjects(l)}
-function newProject(){return{id:"p"+Date.now()+Math.floor(Math.random()*999),createdAt:Date.now(),updatedAt:Date.now(),title:"Untitled mashal",mashal:{titleHe:"",titleEn:"",storyHe:"",storyEn:"",explHe:"",explEn:"",sourceName:"",sourceUrl:""},textLang:"both",styleKey:"oil",customStyle:"",notes:"",sizeKey:"24x36",placement:"panel",includeExplanation:true,boxPos:null,concepts:[],conceptChoice:null,customIdea:"",versions:[],currentVersion:-1}}
+function newProject(){return{id:"p"+Date.now()+Math.floor(Math.random()*999),createdAt:Date.now(),updatedAt:Date.now(),title:"Untitled mashal",mashal:{titleHe:"",titleEn:"",storyHe:"",storyEn:"",explHe:"",explEn:"",sourceName:"",sourceUrl:""},textLang:"both",styleKey:"oil",customStyle:"",notes:"",roughNote:"",toneKey:"classic",sizeKey:"24x36",placement:"panel",includeExplanation:true,boxPos:null,concepts:[],conceptChoice:null,customIdea:"",versions:[],currentVersion:-1}}
 /* ---------- indexeddb for images ---------- */
 let _db=null;
 function db(){return _db?Promise.resolve(_db):new Promise((res,rej)=>{const r=indexedDB.open("mashal-studio",1);r.onupgradeneeded=e=>{e.target.result.createObjectStore("images")};r.onsuccess=e=>{_db=e.target.result;res(_db)};r.onerror=()=>rej(r.error)})}
@@ -285,6 +290,11 @@ function renderEditor(){
    <div class="duo"><div><label class="fld">Explanation (Hebrew)</label><textarea id="fExplHe" dir="rtl">${esc(he.explHe)}</textarea></div>
    <div><label class="fld">Explanation (English)</label><textarea id="fExplEn">${esc(he.explEn)}</textarea></div></div>
    <p class="srcnote">Fill whichever language you have; leave the other blank.</p>
+   <hr class="soft">
+   <label class="fld">Write it loosely, let the app write it properly</label>
+   <textarea id="roughNote" placeholder="Type any way you like: half sentences, bullet points, notes to yourself, Hebrew and English mixed. Pick a voice below, and the app writes it out properly into the boxes above.">${esc(p.roughNote||"")}</textarea>
+   <div class="chips" style="margin-top:8px">${TONES.map(t=>`<span class="chip ${p.toneKey===t.k?"on":""}" data-tone="${t.k}">${t.l}</span>`).join("")}</div>
+   <button class="act" id="btnPolish" style="margin-top:10px">Polish it</button>
   </div>
   <div id="suggestPane" style="display:none">
    <p class="srcnote">The app searches the live web for a real, well-documented classic mashal and shows its source. Nothing is made up.</p>
@@ -358,6 +368,9 @@ function wireEditor(p){
  const ri=document.getElementById("refineIn");document.getElementById("btnRefine").onclick=()=>generateImage(p,save,ri.value);
  /* poster options */
  viewEl.querySelectorAll("[data-place]").forEach(ch=>ch.onclick=()=>{p.placement=ch.dataset.place;viewEl.querySelectorAll("[data-place]").forEach(x=>x.classList.toggle("on",x.dataset.place===p.placement));save();renderEditor()});
+ const rn=document.getElementById("roughNote");if(rn)rn.oninput=()=>{p.roughNote=rn.value;save()};
+ viewEl.querySelectorAll("[data-tone]").forEach(ch=>{ch.onclick=()=>{p.toneKey=ch.dataset.tone;viewEl.querySelectorAll("[data-tone]").forEach(x=>x.classList.toggle("on",x.dataset.tone===p.toneKey));save()}});
+ document.getElementById("btnPolish").onclick=()=>polishText(p,save);
  viewEl.querySelectorAll("[data-box]").forEach(ch=>{ch.onclick=()=>{const k=ch.dataset.box;p.boxPos=k==="center"?null:{tl:{x:.06,y:.05,w:.5},tr:{x:.44,y:.05,w:.5},bl:{x:.06,y:.55,w:.5},br:{x:.44,y:.55,w:.5}}[k];save();renderEditor();if(p.placement==="panel")refreshPreview(p)}});
  viewEl.querySelectorAll("[data-lang]").forEach(ch=>ch.onclick=()=>{p.textLang=ch.dataset.lang;viewEl.querySelectorAll("[data-lang]").forEach(x=>x.classList.toggle("on",x.dataset.lang===p.textLang));save();renderEditor()});
  document.getElementById("sizeSel").onchange=e=>{p.sizeKey=e.target.value;save();renderEditor()};
@@ -367,6 +380,24 @@ function wireEditor(p){
 }
 /* ----- mashal fetching ----- */
 function langInstruction(lang){return lang==="he"?"Write the story AND the explanation in Hebrew.":lang==="en"?"Write the story AND the explanation in English.":"Write the story in Hebrew and the explanation in English."}
+async function polishText(p,save){
+ const ta=document.getElementById("roughNote");const btn=document.getElementById("btnPolish");
+ const rough=(ta?ta.value:"").trim();
+ if(!rough){setStatus("Write something in the box first.",true);return}
+ setStatus("Polishing…");btn.disabled=true;
+ const tone=(TONES.find(t=>t.k===p.toneKey)||TONES[0]).d;
+ const prompt=`A person wrote rough notes for a Jewish mashal (parable) poster. Their rough notes:\n"""\n${rough}\n"""\n\nRewrite them as polished writing in this voice: ${tone}. Keep every fact, quote and teaching they wrote; fix grammar, spelling, flow and structure; do not invent new content. Write good literary Hebrew in story_he and explanation_he, and good literary English in story_en and explanation_en. The rough notes may be in either language or both: work out which language each part is in, and translate faithfully where a field's language differs from the note's language.${langInstruction(p.textLang)}\nReturn ONLY JSON, no commentary: {"story_he":"","story_en":"","explanation_he":"","explanation_en":""}. story is the polished mashal text; explanation is the polished nimshal (the lesson). If a field does not apply, set it to "".`;
+ try{
+  const{text}=await callText(prompt,false);
+  const m=parseJSON(text);
+  const fill=(f,v)=>{if(v)p.mashal[f]=v};
+  if(p.textLang==="he"){fill("storyHe",m.story_he);fill("explHe",m.explanation_he)}
+  else if(p.textLang==="en"){fill("storyEn",m.story_en);fill("explEn",m.explanation_en)}
+  else{fill("storyHe",m.story_he);fill("storyEn",m.story_en);fill("explHe",m.explanation_he);fill("explEn",m.explanation_en)}
+  save();setStatus("Polished. The boxes above now hold the written-out text; edit them freely.");
+  renderEditor();
+ }catch(e){setStatus(e.message,true)}finally{btn.disabled=false}
+}
 async function fetchMashal(p,fragments,save){
  const out=document.getElementById(fragments?"findOut":"suggestOut");const btn=document.getElementById(fragments?"btnFind":"btnSuggest");
  setStatus("Searching the web for the mashal…");btn.disabled=true;out.innerHTML="";
