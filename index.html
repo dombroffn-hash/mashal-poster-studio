@@ -411,12 +411,19 @@ async function fetchMashal(p,fragments,save){
  setStatus("Searching the web for the mashal…");btn.disabled=true;out.innerHTML="";
  const langI=langInstruction(p.textLang);
  const prompt=(fragments?
-  `A person remembers a classic Jewish mashal (parable) only by these fragments: "${fragments}". Identify the REAL mashal they most likely mean. Search the web. Use only a mashal that is genuinely documented; do NOT invent or embellish one. If several are plausible, pick the best-known match.`:
-  `Suggest ONE real, well-documented classic Jewish mashal (parable) with a strong visual story, suitable for a poster. Good sources: the Maggid of Dubno, classic Gemara and Rashi parables, the Baal Shem Tov, classic chassidic tales. Search the web and verify it exists.`)
- +` ${langI} Return ONLY JSON, no commentary: {"title_he":"", "title_en":"", "story_he":"", "story_en":"", "explanation_he":"", "explanation_en":"", "source_name":"", "source_url":""}. story is the full mashal text; explanation is the Nimshal / the lesson it teaches. source is where you found it. If you could not verify a field, set it to "" rather than inventing it.`;
+  `A person remembers a classic Jewish mashal (parable) only by these fragments: "${fragments}". Identify the REAL mashal they most likely mean. Search the web. Use only a mashal that is genuinely documented; do NOT invent or embellish one. If several are plausible, pick the best-known match. Fill story_he and story_en with the mashal's own text: a faithful retelling of the documented parable story, several full sentences.`:
+  `Suggest ONE real, well-documented classic Jewish mashal (parable) with a strong visual story, suitable for a poster. Good sources: the Maggid of Dubno, classic Gemara and Rashi parables, the Baal Shem Tov, classic chassidic tales. Search the web and verify it exists. Fill story_he and story_en with the mashal's own text: a faithful retelling of the documented parable story, several full sentences.`)
+ +` ${langI} Return ONLY JSON, no commentary: {"title_he":"", "title_en":"", "story_he":"", "story_en":"", "explanation_he":"", "explanation_en":"", "source_name":"", "source_url":""}. story is the full mashal text; explanation is the Nimshal / the lesson it teaches. source is where you found it. If you could not verify the source, set source_name and source_url to "" rather than inventing them. Never return all fields empty: if you cannot identify any documented mashal, return exactly {"not_found":true}.`;
  try{
   const{text,cites}=await callText(prompt,true);
   const m=parseJSON(text);
+  if(m.not_found||!(m.title_en||m.title_he||m.story_he||m.story_en||m.explanation_en||m.explanation_he)){
+    const msg=(typeof m.message==="string"&&m.message.trim())?m.message.trim():"";
+    out.innerHTML=`<div class="card" style="margin-top:12px"><b>Couldn't find a match</b><p style="white-space:pre-wrap">${esc(msg||"Nothing on the web matched those words. Try other words from the story, in Hebrew or English, or add a detail: who, what, where. You can also tap Try again.")}</p><div class="row"><button class="ghost" id="againM">Try again</button></div></div>`;
+    document.getElementById("againM").onclick=()=>fetchMashal(p,fragments,save);
+    setStatus("");
+    return;
+  }
   out.innerHTML=`<div class="card" style="margin-top:12px"><b>${esc(m.title_en||m.title_he||"Found")}</b> ${m.title_he?`<span dir="rtl" style="font-family:'Frank Ruhl Libre',serif">${esc(m.title_he)}</span>`:""}
   <p style="white-space:pre-wrap">${esc(m.story_he||m.story_en||"")}</p>
   <p style="white-space:pre-wrap" class="muted">${esc(m.explanation_en||m.explanation_he||"")}</p>
