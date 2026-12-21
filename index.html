@@ -320,6 +320,8 @@ function renderEditor(){
   <div id="conceptOut" style="margin-top:12px">${p.concepts.map((c,i)=>`<div class="concept ${p.conceptChoice===i?"on":""}" data-concept="${i}"><b>${esc(c.name)}</b><br>${esc(c.description)}</div>`).join("")}</div>
   ${p.concepts.length?`<p class="srcnote" style="margin-top:6px">Tap a selected idea again to unselect it; then your own idea below is what gets painted.</p>`:""}
   <label class="fld">Or describe your own idea for the picture</label><input type="text" id="fIdea" value="${esc(p.customIdea)}" placeholder="e.g. a lone ferryman crossing a stormy river at dawn">
+  <div class="row"><button class="act" id="btnOwnPic">Use my own picture</button><input type="file" id="ownPicFile" accept="image/*" style="display:none"></div>
+  <p class="srcnote">Use a photo of your own as the starting picture; your changes go in the refine box under it.</p>
   <div class="status" id="status"></div>
   <div class="imgbox" id="imgBox" style="margin-top:12px"><span class="muted" id="imgPh">No picture yet. Generate one above.</span><img id="mainImg" style="display:none" alt="Generated mashal artwork"></div>
   <div class="versions" id="versions"></div>
@@ -367,6 +369,7 @@ function wireEditor(p){
  viewEl.querySelectorAll("[data-concept]").forEach(c=>c.onclick=()=>{const i=parseInt(c.dataset.concept);if(p.conceptChoice===i){p.conceptChoice=null;c.classList.remove("on")}else{p.conceptChoice=i;viewEl.querySelectorAll("[data-concept]").forEach(x=>x.classList.remove("on"));c.classList.add("on")}document.getElementById("btnGen").disabled=!(p.conceptChoice!=null||document.getElementById("fIdea").value.trim());save()});
  const idea=document.getElementById("fIdea");idea.oninput=()=>{p.customIdea=idea.value;if(idea.value.trim()&&p.conceptChoice!=null){p.conceptChoice=null;viewEl.querySelectorAll("[data-concept]").forEach(x=>x.classList.remove("on"))}document.getElementById("btnGen").disabled=!(idea.value.trim()||(p.conceptChoice!=null));save()};
  document.getElementById("btnGen").onclick=()=>generateImage(p,save,null);
+ const opf=document.getElementById("ownPicFile");document.getElementById("btnOwnPic").onclick=()=>opf.click();opf.onchange=e=>{const f=e.target.files[0];if(!f)return;setStatus("Reading your picture…");const rd=new FileReader();rd.onload=async()=>{try{const url=await downscaleDataUrl(rd.result);p.versions.push({ts:Date.now(),prompt:"your own uploaded picture"});p.currentVersion=p.versions.length-1;await imgPut(imgKey(p.id,p.currentVersion),url);save();setStatus("");renderEditor()}catch(err){setStatus("Could not use that picture: "+err.message,true)}};rd.onerror=()=>setStatus("Could not read that file.",true);rd.readAsDataURL(f)};
  const ri=document.getElementById("refineIn");document.getElementById("btnRefine").onclick=()=>{const v=(ri.value||"").trim();if(!v){setStatus("Type what to change first.",true);return}generateImage(p,save,v)};
  /* poster options */
  viewEl.querySelectorAll("[data-place]").forEach(ch=>ch.onclick=()=>{p.placement=ch.dataset.place;viewEl.querySelectorAll("[data-place]").forEach(x=>x.classList.toggle("on",x.dataset.place===p.placement));save();renderEditor()});
@@ -436,6 +439,7 @@ async function proposeConcepts(p,save){
   setStatus("Pick a concept, or describe your own idea.");renderEditor();
  }catch(e){setStatus(e.message,true)}finally{document.getElementById("btnConcepts").disabled=false}
 }
+function downscaleDataUrl(dataUrl){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{try{const M=1600;let w=im.width,h=im.height;if(w>M||h>M){const s=Math.min(M/w,M/h);w=Math.round(w*s);h=Math.round(h*s)}const cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(im,0,0,w,h);res(cv.toDataURL("image/jpeg",0.92))}catch(err){rej(err)}};im.onerror=()=>rej(new Error("not a picture file"));im.src=dataUrl})};
 function buildImagePrompt(p){
  const base=p.conceptChoice!=null&&p.concepts[p.conceptChoice]?p.concepts[p.conceptChoice].description:p.customIdea;
  const story=(p.sceneEn&&p.sceneEn.trim())?p.sceneEn.trim():mashalSummary(p);
