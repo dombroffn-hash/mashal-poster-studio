@@ -527,15 +527,15 @@ function smartBox(wFrac){
 async function applyBoxSize(p,k){
  const w=BOX_SIZES[k];if(!w)return;
  p.boxPos={x:p.boxPos?p.boxPos.x:.06,y:p.boxPos?p.boxPos.y:.45,w:w};
- save();renderEditor();if(p.placement==="panel")refreshPreview(p);
+ upsertProject(p);renderEditor();if(p.placement==="panel")refreshPreview(p);
  await new Promise(r=>setTimeout(r,80));
  p.boxPos=await smartBox(w);
- save();renderEditor();if(p.placement==="panel")refreshPreview(p);
+ upsertProject(p);renderEditor();if(p.placement==="panel")refreshPreview(p);
 }
 async function applySmartPlace(p){
  const w=p.boxPos?p.boxPos.w:.62;
  p.boxPos=await smartBox(w);
- save();renderEditor();if(p.placement==="panel")refreshPreview(p);
+ upsertProject(p);renderEditor();if(p.placement==="panel")refreshPreview(p);
 }
 function refreshPreview(p){
  const img=document.getElementById("mainImg");const prev=document.getElementById("preview");if(!img||!prev)return;
