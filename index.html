@@ -132,26 +132,33 @@ function imgPut(k,v){return db().then(d=>new Promise((res,rej)=>{const t=d.trans
 function imgGet(k){return db().then(d=>new Promise((res,rej)=>{const q=d.transaction("images","readonly").objectStore("images").get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>rej(q.error)}))}
 function imgDel(k){return db().then(d=>new Promise((res,rej)=>{const t=d.transaction("images","readwrite");t.objectStore("images").delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)}))}
 /* ---------- gemini api ---------- */
-async function callText(prompt,grounded){
+const TEXT_MODELS=["gemini-3.5-flash-lite","gemini-2.5-flash"];
+const IMAGE_MODELS=["gemini-2.5-flash-image","gemini-nano-banana-3","gemini-3.5-flash-image"];
+function modelUnavailable(j){const e=(j||{}).error||{};const s=(e.status||"")+" "+(e.message||"");return e.code===404||/no longer available|not found|not supported|does not exist|NOT_FOUND/i.test(s)}
+async function postGenerate(models,makeBody){
  const key=getKey();if(!key)throw new Error("Add your Gemini API key in Settings first.");
- const body={contents:[{role:"user",parts:[{text:prompt}]}]};
- if(grounded)body.tools=[{google_search:{}}];
- const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
- const j=await r.json();
- if(j.error)throw new Error(j.error.message||"API error "+r.status);
+ let last=null;
+ for(const model of models){
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(makeBody())});
+  const j=await r.json();
+  if(j.error){last=new Error(j.error.message||"API error "+r.status);if(modelUnavailable(j))continue;throw last}
+  return j;
+ }
+ throw last||new Error("No usable model found for this API key");
+}
+async function callText(prompt,grounded){
+ const body=()=>{const b={contents:[{role:"user",parts:[{text:prompt}]}]};if(grounded)b.tools=[{google_search:{}}];return b};
+ const j=await postGenerate(TEXT_MODELS,body);
  const cand=(j.candidates||[])[0];
  const text=((cand&&cand.content&&cand.content.parts)||[]).map(p=>p.text||"").join("");
  const cites=(((cand||{}).groundingMetadata||{}).groundingChunks||[]).map(c=>c.web?{title:c.web.title,uri:c.web.uri}:null).filter(Boolean);
  return{text,cites};
 }
 async function callImage(prompt,prevB64,ar){
- const key=getKey();if(!key)throw new Error("Add your Gemini API key in Settings first.");
  const parts=[{text:prompt}];
  if(prevB64)parts.push({inline_data:{mime_type:"image/png",data:prevB64}});
- const body={contents:[{role:"user",parts}],generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:ar||"2:3"}}};
- const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
- const j=await r.json();
- if(j.error)throw new Error(j.error.message||"API error "+r.status);
+ const body=()=>({contents:[{role:"user",parts}],generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:ar||"2:3"}}});
+ const j=await postGenerate(IMAGE_MODELS,body);
  const cand=(j.candidates||[])[0];
  const p=(cand&&cand.content&&cand.content.parts)||[];
  const img=p.find(x=>x.inlineData||x.inline_data);
