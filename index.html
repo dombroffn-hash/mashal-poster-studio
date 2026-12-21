@@ -131,7 +131,7 @@ function setKey(k){if(k)localStorage.setItem(LS_KEY,k);else localStorage.removeI
 function keyDot(){const d=document.getElementById("keydot");d.textContent=getKey()?"key saved":"no key yet"}
 function getProject(id){return loadProjects().find(p=>p.id===id)}
 function upsertProject(p){const l=loadProjects();const i=l.findIndex(x=>x.id===p.id);p.updatedAt=Date.now();if(i>=0)l[i]=p;else l.push(p);saveProjects(l)}
-function newProject(){return{id:"p"+Date.now()+Math.floor(Math.random()*999),createdAt:Date.now(),updatedAt:Date.now(),title:"Untitled mashal",mashal:{titleHe:"",titleEn:"",storyHe:"",storyEn:"",explHe:"",explEn:"",sourceName:"",sourceUrl:""},textLang:"both",styleKey:"oil",customStyle:"",notes:"",roughNote:"",toneKey:"classic",sizeKey:"24x36",placement:"panel",includeExplanation:true,boxPos:null,concepts:[],conceptChoice:null,customIdea:"",versions:[],currentVersion:-1}}
+function newProject(){return{id:"p"+Date.now()+Math.floor(Math.random()*999),createdAt:Date.now(),updatedAt:Date.now(),title:"Untitled mashal",mashal:{titleHe:"",titleEn:"",storyHe:"",storyEn:"",explHe:"",explEn:"",sourceName:"",sourceUrl:""},textLang:"both",styleKey:"oil",customStyle:"",notes:"",roughNote:"",toneKey:"classic",sizeKey:"24x36",placement:"panel",includeExplanation:true,boxPos:null,concepts:[],conceptsFor:"",conceptChoice:null,customIdea:"",versions:[],currentVersion:-1}}
 /* ---------- indexeddb for images ---------- */
 let _db=null;
 function db(){return _db?Promise.resolve(_db):new Promise((res,rej)=>{const r=indexedDB.open("mashal-studio",1);r.onupgradeneeded=e=>{e.target.result.createObjectStore("images")};r.onsuccess=e=>{_db=e.target.result;res(_db)};r.onerror=()=>rej(r.error)})}
@@ -316,6 +316,7 @@ function renderEditor(){
   <label class="fld">Content notes (optional, applies to every image)</label><input type="text" id="fNotes" value="${esc(p.notes)}" placeholder="e.g. no faces, evening light, village in Eastern Europe">
   <hr class="soft">
   <div class="row"><button class="act" id="btnConcepts">Propose 3 concepts</button><button class="act" id="btnGen" ${p.concepts.length||p.customIdea?"":"disabled"}>Generate picture</button></div>
+  ${p.concepts.length&&p.conceptsFor&&p.conceptsFor!==mashalSummary(p)?`<p class="srcnote" style="color:#9c3d2e">Your text changed after these concepts were proposed. Tap "Propose 3 concepts" again so the picture matches the story.</p>`:""}
   <div id="conceptOut" style="margin-top:12px">${p.concepts.map((c,i)=>`<div class="concept ${p.conceptChoice===i?"on":""}" data-concept="${i}"><b>${esc(c.name)}</b><br>${esc(c.description)}</div>`).join("")}</div>
   <label class="fld">Or describe your own idea for the picture</label><input type="text" id="fIdea" value="${esc(p.customIdea)}" placeholder="e.g. a lone ferryman crossing a stormy river at dawn">
   <div class="status" id="status"></div>
@@ -365,7 +366,7 @@ function wireEditor(p){
  viewEl.querySelectorAll("[data-concept]").forEach(c=>c.onclick=()=>{p.conceptChoice=parseInt(c.dataset.concept);viewEl.querySelectorAll("[data-concept]").forEach(x=>x.classList.remove("on"));c.classList.add("on");document.getElementById("btnGen").disabled=false;save()});
  const idea=document.getElementById("fIdea");idea.oninput=()=>{p.customIdea=idea.value;document.getElementById("btnGen").disabled=!(idea.value.trim()||(p.conceptChoice!=null));save()};
  document.getElementById("btnGen").onclick=()=>generateImage(p,save,null);
- const ri=document.getElementById("refineIn");document.getElementById("btnRefine").onclick=()=>generateImage(p,save,ri.value);
+ const ri=document.getElementById("refineIn");document.getElementById("btnRefine").onclick=()=>{const v=(ri.value||"").trim();if(!v){setStatus("Type what to change first.",true);return}generateImage(p,save,v)};
  /* poster options */
  viewEl.querySelectorAll("[data-place]").forEach(ch=>ch.onclick=()=>{p.placement=ch.dataset.place;viewEl.querySelectorAll("[data-place]").forEach(x=>x.classList.toggle("on",x.dataset.place===p.placement));save();renderEditor()});
  const rn=document.getElementById("roughNote");if(rn)rn.oninput=()=>{p.roughNote=rn.value;save()};
@@ -394,6 +395,7 @@ async function polishText(p,save){
   if(p.textLang==="he"){fill("storyHe",m.story_he);fill("explHe",m.explanation_he)}
   else if(p.textLang==="en"){fill("storyEn",m.story_en);fill("explEn",m.explanation_en)}
   else{fill("storyHe",m.story_he);fill("storyEn",m.story_en);fill("explHe",m.explanation_he);fill("explEn",m.explanation_en)}
+  p.concepts=[];p.conceptChoice=null;
   save();setStatus("Polished. The boxes above now hold the written-out text; edit them freely.");
   renderEditor();
  }catch(e){setStatus(e.message,true)}finally{btn.disabled=false}
@@ -414,7 +416,7 @@ async function fetchMashal(p,fragments,save){
   <p style="white-space:pre-wrap" class="muted">${esc(m.explanation_en||m.explanation_he||"")}</p>
   <p class="srcnote">${m.source_name?("Source: "+esc(m.source_name)):""} ${m.source_url?`<a target="_blank" rel="noopener" href="${esc(m.source_url)}">${esc(m.source_url)}</a>`:(cites[0]?`<a target="_blank" rel="noopener" href="${esc(cites[0].uri)}">${esc(cites[0].title||cites[0].uri)}</a>`:"")}</p>
   <div class="row"><button class="act" id="acceptM">This is the one</button><button class="ghost" id="againM">Try another</button></div></div>`;
-  document.getElementById("acceptM").onclick=()=>{p.mashal.titleHe=m.title_he||p.mashal.titleHe;p.mashal.titleEn=m.title_en||p.mashal.titleEn;p.mashal.storyHe=m.story_he||p.mashal.storyHe;p.mashal.storyEn=m.story_en||p.mashal.storyEn;p.mashal.explHe=m.explanation_he||p.mashal.explHe;p.mashal.explEn=m.explanation_en||p.mashal.explEn;p.mashal.sourceName=m.source_name||(cites[0]&&cites[0].title)||p.mashal.sourceName;p.mashal.sourceUrl=m.source_url||(cites[0]&&cites[0].uri)||p.mashal.sourceUrl;p.title=m.title_en||m.title_he||p.title;save();setStatus("Saved the mashal.");renderEditor()};
+  document.getElementById("acceptM").onclick=()=>{p.mashal.titleHe=m.title_he||p.mashal.titleHe;p.mashal.titleEn=m.title_en||p.mashal.titleEn;p.mashal.storyHe=m.story_he||p.mashal.storyHe;p.mashal.storyEn=m.story_en||p.mashal.storyEn;p.mashal.explHe=m.explanation_he||p.mashal.explHe;p.mashal.explEn=m.explanation_en||p.mashal.explEn;p.mashal.sourceName=m.source_name||(cites[0]&&cites[0].title)||p.mashal.sourceName;p.mashal.sourceUrl=m.source_url||(cites[0]&&cites[0].uri)||p.mashal.sourceUrl;p.title=m.title_en||m.title_he||p.title;p.concepts=[];p.conceptChoice=null;save();setStatus("Saved the mashal.");renderEditor()};
   document.getElementById("againM").onclick=()=>fetchMashal(p,fragments,save);
   setStatus("");
  }catch(e){setStatus(e.message,true)}finally{btn.disabled=false}
@@ -427,13 +429,13 @@ async function proposeConcepts(p,save){
  try{
   const prompt=`Here is a Jewish mashal (parable):\n${mashalSummary(p)}\n\nPropose exactly THREE distinct single-image concepts that each encapsulate the parable's story for a large art poster. Style will be: ${styleText(p)}${p.notes?" Content notes: "+p.notes:""}. Return ONLY JSON: [{"name":"short name","description":"one vivid sentence describing the exact scene: subjects, setting, light, mood"}]. No text or lettering may appear in the image.`;
   const{text}=await callText(prompt,false);
-  p.concepts=parseJSON(text);p.conceptChoice=null;save();
+  p.concepts=parseJSON(text);p.conceptsFor=mashalSummary(p);p.conceptChoice=null;save();
   setStatus("Pick a concept, or describe your own idea.");renderEditor();
  }catch(e){setStatus(e.message,true)}finally{document.getElementById("btnConcepts").disabled=false}
 }
 function buildImagePrompt(p){
  const base=p.conceptChoice!=null&&p.concepts[p.conceptChoice]?p.concepts[p.conceptChoice].description:p.customIdea;
- return base+"\n\nArt style: "+styleText(p)+(p.notes?"\nContent notes: "+p.notes:"")+"\nRichly detailed, dignified, suitable for a large-format fine-art poster. Absolutely no text, letters, numbers or words anywhere in the image.";
+ return "The parable (mashal) this single image must encapsulate:\n"+mashalSummary(p)+"\n\nThe exact scene to paint: "+base+"\n\nArt style: "+styleText(p)+(p.notes?"\nContent notes: "+p.notes:"")+"\nThe image must clearly retell the parable's own story: someone who knows this mashal should recognize it in the scene. Richly detailed, dignified, suitable for a large-format fine-art poster. Absolutely no text, letters, numbers or words anywhere in the image.";
 }
 async function generateImage(p,save,refinement){
  const btn=document.getElementById("btnGen"),rb=document.getElementById("btnRefine");btn.disabled=true;rb.disabled=true;
@@ -459,6 +461,7 @@ async function loadCurrentImage(p){
  if(p.currentVersion>=0){const u=await imgGet(imgKey(p.id,p.currentVersion));if(u){const box=document.getElementById("imgBox"),img=document.getElementById("mainImg"),ph=document.getElementById("imgPh");if(img){img.src=u;img.style.display="block";if(ph)ph.style.display="none"}}}
  refreshPreview(p);
  const can=(p.currentVersion>=0);const bp=document.getElementById("btnPng"),br=document.getElementById("btnPrint");if(bp){bp.disabled=!can;br.disabled=!can}
+ const rb=document.getElementById("btnRefine");if(rb)rb.disabled=!can;
 }
 function refreshPreview(p){
  const img=document.getElementById("mainImg");const prev=document.getElementById("preview");if(!img||!prev)return;
