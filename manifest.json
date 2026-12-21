@@ -1,0 +1,14 @@
+{
+  "name": "Mashal Poster Studio",
+  "short_name": "Mashal",
+  "description": "Create large-format printable posters of classic Jewish parables (meshalim).",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f6f1e6",
+  "theme_color": "#241f18",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" }
+  ]
+}
