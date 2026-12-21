@@ -475,7 +475,7 @@ function refreshPreview(p){
  if(p.placement==="panel"){
   prev.innerHTML=`<img src="${img.src}" alt="poster preview"><div class="panel" dir="${p.textLang==="he"?"rtl":"auto"}"><h3>${title}</h3><div class="story">${esc(story).replace(/\n/g,"<br>")}</div>${p.includeExplanation&&expl?`<div class="expl">${esc(expl).replace(/\n/g,"<br>")}</div>`:""}</div>`;
   const pn=prev.querySelector(".panel");const grip=document.createElement("div");grip.className="grip";grip.textContent="\u25e2";pn.appendChild(grip);
-  const applyBox=()=>{if(!p.boxPos){pn.style.left="6%";pn.style.right="6%";pn.style.top="50%";pn.style.width="auto";pn.style.transform="translateY(-50%)}else{pn.style.left=(p.boxPos.x*100).toFixed(2)+"%";pn.style.top=(p.boxPos.y*100).toFixed(2)+"%";pn.style.width=(p.boxPos.w*100).toFixed(2)+"%";pn.style.right="auto";pn.style.transform="none"}};
+  const applyBox=()=>{if(!p.boxPos){pn.style.left="6%";pn.style.right="6%";pn.style.top="50%";pn.style.width="auto";pn.style.transform="translateY(-50%)"}else{pn.style.left=(p.boxPos.x*100).toFixed(2)+"%";pn.style.top=(p.boxPos.y*100).toFixed(2)+"%";pn.style.width=(p.boxPos.w*100).toFixed(2)+"%";pn.style.right="auto";pn.style.transform="none"}};
   applyBox();
   let bmode=null,bx=0,by=0,bx0=0,by0=0,bw0=0;
   const startAt=(cx,cy,target)=>{bmode=(target===grip)?"size":"move";const pr=prev.getBoundingClientRect();const b=pn.getBoundingClientRect();if(!p.boxPos)p.boxPos={x:.06,y:.5,w:.88};bx0=p.boxPos.x;by0=p.boxPos.y;bw0=p.boxPos.w;bx=cx;by=cy;pn.classList.add("dragging")};
