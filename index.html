@@ -441,6 +441,14 @@ async function proposeConcepts(p,save){
   setStatus("Pick a concept, or describe your own idea.");renderEditor();
  }catch(e){setStatus(e.message,true)}finally{document.getElementById("btnConcepts").disabled=false}
 }
+async function ensureSceneEn(p,save){
+ if(p.sceneEn&&p.sceneFor===mashalSummary(p))return;
+ setStatus("Working out the exact scene from your story…");
+ const prompt=`Here is a Jewish mashal (parable):\n${mashalSummary(p)}\n\nWrite scene_en: a 3 to 5 sentence retelling IN ENGLISH of the parable's literal story action: who does what, where, what changes, and the single decisive moment a poster should depict. Concrete and visual; no interpretation, no lesson. Return ONLY JSON: {"scene_en":""}.`;
+ const{text}=await callText(prompt,false);
+ const j=parseJSON(text);
+ p.sceneEn=j.scene_en||"";p.sceneFor=mashalSummary(p);save();
+}
 function downscaleDataUrl(dataUrl){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{try{const M=1600;let w=im.width,h=im.height;if(w>M||h>M){const s=Math.min(M/w,M/h);w=Math.round(w*s);h=Math.round(h*s)}const cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(im,0,0,w,h);res(cv.toDataURL("image/jpeg",0.92))}catch(err){rej(err)}};im.onerror=()=>rej(new Error("not a picture file"));im.src=dataUrl})};
 function buildImagePrompt(p){
  const base=p.conceptChoice!=null&&p.concepts[p.conceptChoice]?p.concepts[p.conceptChoice].description:(p.customIdea.trim()||(p.hasRef?"the scene in the attached reference picture, adapted to retell this story":""));
@@ -452,8 +460,13 @@ async function generateImage(p,save,refinement){
  setStatus(refinement?"Refining the picture…":"Generating the picture… this takes up to a minute.");
  try{
   let prompt;
+  if(refinement&&p.currentVersion<0)refinement=null;
   if(refinement){prompt="Edit the provided image. Change only this: "+refinement+". Keep the composition, art style, lighting and every other element exactly as they are. No text, letters or words in the image."}
-  else{prompt=buildImagePrompt(p)}
+  else{
+    if(!p.sceneEn||p.sceneFor!==mashalSummary(p)){try{await ensureSceneEn(p,save)}catch(e){}}
+    setStatus("Generating the picture… this takes up to a minute.");
+    prompt=buildImagePrompt(p);
+  }
   const prev=refinement&&p.currentVersion>=0?await imgGet(imgKey(p.id,p.currentVersion)):null;
   const prevB64=prev?prev.split(",")[1]:null;
   let refB64=null;
