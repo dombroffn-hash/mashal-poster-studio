@@ -131,7 +131,7 @@ function setKey(k){if(k)localStorage.setItem(LS_KEY,k);else localStorage.removeI
 function keyDot(){const d=document.getElementById("keydot");d.textContent=getKey()?"key saved":"no key yet"}
 function getProject(id){return loadProjects().find(p=>p.id===id)}
 function upsertProject(p){const l=loadProjects();const i=l.findIndex(x=>x.id===p.id);p.updatedAt=Date.now();if(i>=0)l[i]=p;else l.push(p);saveProjects(l)}
-function newProject(){return{id:"p"+Date.now()+Math.floor(Math.random()*999),createdAt:Date.now(),updatedAt:Date.now(),title:"Untitled mashal",mashal:{titleHe:"",titleEn:"",storyHe:"",storyEn:"",explHe:"",explEn:"",sourceName:"",sourceUrl:""},textLang:"both",styleKey:"oil",customStyle:"",notes:"",roughNote:"",toneKey:"classic",sizeKey:"24x36",placement:"panel",includeExplanation:true,boxPos:null,concepts:[],conceptsFor:"",conceptChoice:null,customIdea:"",versions:[],currentVersion:-1}}
+function newProject(){return{id:"p"+Date.now()+Math.floor(Math.random()*999),createdAt:Date.now(),updatedAt:Date.now(),title:"Untitled mashal",mashal:{titleHe:"",titleEn:"",storyHe:"",storyEn:"",explHe:"",explEn:"",sourceName:"",sourceUrl:""},textLang:"both",styleKey:"oil",customStyle:"",notes:"",roughNote:"",toneKey:"classic",sizeKey:"24x36",placement:"panel",includeExplanation:true,boxPos:null,concepts:[],conceptsFor:"",conceptChoice:null,customIdea:"",sceneEn:"",versions:[],currentVersion:-1}}
 /* ---------- indexeddb for images ---------- */
 let _db=null;
 function db(){return _db?Promise.resolve(_db):new Promise((res,rej)=>{const r=indexedDB.open("mashal-studio",1);r.onupgradeneeded=e=>{e.target.result.createObjectStore("images")};r.onsuccess=e=>{_db=e.target.result;res(_db)};r.onerror=()=>rej(r.error)})}
@@ -164,7 +164,7 @@ async function callText(prompt,grounded){
 async function callImage(prompt,prevB64,ar){
  const parts=[{text:prompt}];
  if(prevB64)parts.push({inline_data:{mime_type:"image/png",data:prevB64}});
- const body=()=>({contents:[{role:"user",parts}],generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:ar||"2:3"}}});
+ const body=()=>({contents:[{role:"user",parts}],generationConfig:prevB64?{responseModalities:["TEXT","IMAGE"]}:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:ar||"2:3"}}});
  const j=await postGenerate(IMAGE_MODELS,body);
  const cand=(j.candidates||[])[0];
  const p=(cand&&cand.content&&cand.content.parts)||[];
@@ -427,22 +427,25 @@ function mashalSummary(p){const m=p.mashal;return[m.titleEn||m.titleHe,(m.storyE
 async function proposeConcepts(p,save){
  setStatus("Thinking of three concepts…");document.getElementById("btnConcepts").disabled=true;
  try{
-  const prompt=`Here is a Jewish mashal (parable):\n${mashalSummary(p)}\n\nPropose exactly THREE distinct single-image concepts that each encapsulate the parable's story for a large art poster. Style will be: ${styleText(p)}${p.notes?" Content notes: "+p.notes:""}. Return ONLY JSON: [{"name":"short name","description":"one vivid sentence describing the exact scene: subjects, setting, light, mood"}]. No text or lettering may appear in the image.`;
+  const prompt=`Here is a Jewish mashal (parable):\n${mashalSummary(p)}\n\nFirst write scene_en: a 3 to 5 sentence retelling IN ENGLISH of the parable's literal story action, concrete and visual: who does what, where, and what changes. Then propose exactly THREE distinct single-image concepts that each encapsulate that story for a large art poster. Write every name and description in ENGLISH; the image model reads English best. Style will be: ${styleText(p)}${p.notes?" Content notes: "+p.notes:""}. Return ONLY JSON: {"scene_en":"","concepts":[{"name":"short name","description":"one vivid sentence describing the exact scene: subjects, setting, light, mood"}]}. No text or lettering may appear in the image.`;
   const{text}=await callText(prompt,false);
-  p.concepts=parseJSON(text);p.conceptsFor=mashalSummary(p);p.conceptChoice=null;save();
+  const j=parseJSON(text);const arr=Array.isArray(j)?j:(j.concepts||[]);
+  p.sceneEn=Array.isArray(j)?"":(j.scene_en||"");
+  p.concepts=arr;p.conceptsFor=mashalSummary(p);p.conceptChoice=null;save();
   setStatus("Pick a concept, or describe your own idea.");renderEditor();
  }catch(e){setStatus(e.message,true)}finally{document.getElementById("btnConcepts").disabled=false}
 }
 function buildImagePrompt(p){
  const base=p.conceptChoice!=null&&p.concepts[p.conceptChoice]?p.concepts[p.conceptChoice].description:p.customIdea;
- return "The parable (mashal) this single image must encapsulate:\n"+mashalSummary(p)+"\n\nThe exact scene to paint: "+base+"\n\nArt style: "+styleText(p)+(p.notes?"\nContent notes: "+p.notes:"")+"\nThe image must clearly retell the parable's own story: someone who knows this mashal should recognize it in the scene. Richly detailed, dignified, suitable for a large-format fine-art poster. Absolutely no text, letters, numbers or words anywhere in the image.";
+ const story=(p.sceneEn&&p.sceneEn.trim())?p.sceneEn.trim():mashalSummary(p);
+ return "A single fine-art poster image that retells this Jewish parable. The story, in English:\n"+story+"\n\nThe exact scene to paint: "+base+"\n\nArt style: "+styleText(p)+(p.notes?"\nContent notes: "+p.notes:"")+"\nDepict the story's own action so that someone who knows this mashal recognizes it at a glance: the key objects and who is doing what to whom must be unmistakable. Richly detailed, dignified, suitable for a large-format fine-art poster. Absolutely no text, letters, numbers or words anywhere in the image.";
 }
 async function generateImage(p,save,refinement){
  const btn=document.getElementById("btnGen"),rb=document.getElementById("btnRefine");btn.disabled=true;rb.disabled=true;
  setStatus(refinement?"Refining the picture…":"Generating the picture… this takes up to a minute.");
  try{
   let prompt;
-  if(refinement){prompt=refinement+". Keep the same overall composition and style; apply only the requested change. No text, letters or words in the image."}
+  if(refinement){prompt="Edit the provided image. Change only this: "+refinement+". Keep the composition, art style, lighting and every other element exactly as they are. No text, letters or words in the image."}
   else{prompt=buildImagePrompt(p)}
   const prev=refinement&&p.currentVersion>=0?await imgGet(imgKey(p.id,p.currentVersion)):null;
   const prevB64=prev?prev.split(",")[1]:null;
@@ -471,14 +474,19 @@ function refreshPreview(p){
  const title=(p.textLang==="en")?m.titleEn:(p.textLang==="he")?m.titleHe:[m.titleHe,m.titleEn].filter(Boolean).join(" &middot; ");
  if(p.placement==="panel"){
   prev.innerHTML=`<img src="${img.src}" alt="poster preview"><div class="panel" dir="${p.textLang==="he"?"rtl":"auto"}"><h3>${title}</h3><div class="story">${esc(story).replace(/\n/g,"<br>")}</div>${p.includeExplanation&&expl?`<div class="expl">${esc(expl).replace(/\n/g,"<br>")}</div>`:""}</div>`;
-  const pn=prev.querySelector(".panel");const grip=document.createElement("div");grip.className="grip";grip.textContent="\u2935";pn.appendChild(grip);
+  const pn=prev.querySelector(".panel");const grip=document.createElement("div");grip.className="grip";grip.textContent="\u25e2";pn.appendChild(grip);
   const applyBox=()=>{if(!p.boxPos){pn.style.left="6%";pn.style.right="6%";pn.style.top="50%";pn.style.width="auto";pn.style.transform="translateY(-50%)"}else{pn.style.left=(p.boxPos.x*100).toFixed(2)+"%";pn.style.top=(p.boxPos.y*100).toFixed(2)+"%";pn.style.width=(p.boxPos.w*100).toFixed(2)+"%";pn.style.right="auto";pn.style.transform="none"}};
   applyBox();
   let bmode=null,bx=0,by=0,bx0=0,by0=0,bw0=0;
-  pn.addEventListener("pointerdown",e=>{bmode=(e.target===grip)?"size":"move";const pr=prev.getBoundingClientRect();const b=pn.getBoundingClientRect();if(!p.boxPos)p.boxPos={x:(b.left-pr.left)/pr.width,y:(b.top-pr.top)/pr.height,w:b.width/pr.width};bx0=p.boxPos.x;by0=p.boxPos.y;bw0=p.boxPos.w;bx=e.clientX;by=e.clientY;pn.classList.add("dragging");try{pn.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});
-  pn.addEventListener("pointermove",e=>{if(!bmode)return;const pr=prev.getBoundingClientRect();const dx=(e.clientX-bx)/pr.width,dy=(e.clientY-by)/pr.height;if(bmode==="move"){p.boxPos.x=Math.min(Math.max(0,bx0+dx),1-bw0);const phF=pn.offsetHeight/pr.height;p.boxPos.y=Math.min(Math.max(0,by0+dy),Math.max(0,1-phF))}else{p.boxPos.w=Math.min(Math.max(0.25,bw0+dx),1-p.boxPos.x)}applyBox()});
-  const bup=()=>{if(bmode){bmode=null;pn.classList.remove("dragging");save()}};
-  pn.addEventListener("pointerup",bup);pn.addEventListener("pointercancel",bup);
+  const startAt=(cx,cy,target)=>{bmode=(target===grip)?"size":"move";const pr=prev.getBoundingClientRect();const b=pn.getBoundingClientRect();if(!p.boxPos)p.boxPos={x:(b.left-pr.left)/pr.width,y:(b.top-pr.top)/pr.height,w:b.width/pr.width};bx0=p.boxPos.x;by0=p.boxPos.y;bw0=p.boxPos.w;bx=cx;by=cy;pn.classList.add("dragging")};
+  const moveAt=(cx,cy)=>{if(!bmode)return;const pr=prev.getBoundingClientRect();const dx=(cx-bx)/pr.width,dy=(cy-by)/pr.height;if(bmode==="move"){p.boxPos.x=Math.min(Math.max(0,bx0+dx),1-bw0);const phF=pn.offsetHeight/pr.height;p.boxPos.y=Math.min(Math.max(0,by0+dy),Math.max(0,1-phF))}else{p.boxPos.w=Math.min(Math.max(0.25,bw0+dx),1-p.boxPos.x)}applyBox()};
+  const endAt=()=>{if(bmode){bmode=null;pn.classList.remove("dragging");save()}};
+  pn.addEventListener("touchstart",e=>{const t=e.touches[0];startAt(t.clientX,t.clientY,e.target);e.preventDefault()},{passive:false});
+  document.addEventListener("touchmove",e=>{if(!bmode)return;const t=e.touches[0];moveAt(t.clientX,t.clientY);e.preventDefault()},{passive:false});
+  document.addEventListener("touchend",endAt);document.addEventListener("touchcancel",endAt);
+  pn.addEventListener("mousedown",e=>{startAt(e.clientX,e.clientY,e.target);e.preventDefault()});
+  document.addEventListener("mousemove",e=>{moveAt(e.clientX,e.clientY)});
+  document.addEventListener("mouseup",endAt);
  }else{
   prev.innerHTML=`<img src="${img.src}" alt="poster preview"><div class="muted center" style="padding:6px;font-size:12px">Separate-page mode: the text page is added at print time.</div>`;
  }
