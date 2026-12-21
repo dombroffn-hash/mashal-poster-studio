@@ -68,7 +68,7 @@ label.fld{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font
 .srcnote a{color:var(--accent2)}
 .preview{position:relative;max-width:420px;margin:0 auto;border-radius:8px;overflow:hidden;box-shadow:0 4px 18px rgba(60,45,20,.18)}
 .preview img{width:100%;display:block}
-.panel{position:absolute;left:6%;right:6%;top:6%;bottom:6%;background:rgba(248,242,228,.94);border:3px solid var(--gold);border-radius:10px;padding:6% 5%;overflow:hidden}
+.panel{position:absolute;left:6%;right:6%;top:50%;transform:translateY(-50%);max-height:88%;background:rgba(248,242,228,.94);border:3px solid var(--gold);border-radius:10px;padding:6% 5%;overflow:hidden}
 .panel h3{margin:0 0 6px;font-size:15px;line-height:1.3}
 .panel .story{font-size:11px;line-height:1.45}
 .panel .expl{font-size:10px;line-height:1.4;color:#4b4234;margin-top:6px;border-top:1px solid #d9c9a6;padding-top:5px}
@@ -192,6 +192,65 @@ function renderHome(){
 function imgKey(pid,i){return pid+":"+i}
 function downloadJSON(obj,name){const b=new Blob([JSON.stringify(obj,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click()}
 function download(dataUrl,name){const a=document.createElement("a");a.href=dataUrl;a.download=name;a.click()}
+
+function b64ToU8(b64){const bin=atob(b64);const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8}
+async function saveFile(dataUrl,name){
+ const m=dataUrl.match(/^data:([^;,]+);base64,([\s\S]*)$/);const mime=m?m[1]:"application/octet-stream";const b64=m?m[2]:"";
+ if(window.MashalSaver&&window.MashalSaver.begin){
+  try{window.MashalSaver.begin(name);for(let i=0;i<b64.length;i+=60000)window.MashalSaver.chunk(b64.slice(i,i+60000));const r=window.MashalSaver.end()||"";
+   if(r.indexOf("ERR")===0)throw new Error(r.slice(3));setStatus("Saved to "+r);return}catch(e){setStatus("Direct save failed, trying the share sheet…")}
+ }
+ let u8=null;try{u8=b64ToU8(b64)}catch(e){}
+ if(u8&&navigator.canShare&&typeof File!=="undefined"){try{const f=new File([u8],name,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});setStatus("Shared. Choose Save to keep it.");return}}catch(e){if(e&&e.name==="AbortError"){setStatus("Share canceled.");return}}}
+ if(u8){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([u8],{type:mime}));a.download=name;a.click();setStatus("Download started.");return}
+ download(dataUrl,name);setStatus("Download started.");
+}
+function buildPdf(pages,Wpt,Hpt){
+ const enc=new TextEncoder();const parts=[];let pos=0;const offs={};
+ const push=p=>{const b=typeof p==="string"?enc.encode(p):p;parts.push(b);pos+=b.length};
+ const emit=(num,head,extra)=>{offs[num]=pos;push(num+" 0 obj\n"+head);if(extra)extra();push("\nendobj\n")};
+ push("%PDF-1.4\n");
+ const n=pages.length;
+ emit(1,"<< /Type /Catalog /Pages 2 0 R >>");
+ emit(2,"<< /Type /Pages /Count "+n+" /Kids ["+pages.map((_,i)=>(3+3*i)+" 0 R").join(" ")+"] >>");
+ for(let i=0;i<n;i++){
+  emit(3+3*i,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+Wpt.toFixed(2)+" "+Hpt.toFixed(2)+"] /Resources << /XObject << /Im"+i+" "+(5+3*i)+" 0 R >> >> /Contents "+(4+3*i)+" 0 R >>");
+  const cs="q "+Wpt.toFixed(2)+" 0 0 "+Hpt.toFixed(2)+" 0 0 cm /Im"+i+" Do Q";
+  emit(4+3*i,"<< /Length "+cs.length+" >>\nstream\n"+cs+"\nendstream");
+  const jpg=b64ToU8(pages[i].data.slice(pages[i].data.indexOf(",")+1));
+  emit(5+3*i,"<< /Type /XObject /Subtype /Image /Width "+pages[i].w+" /Height "+pages[i].h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpg.length+" >>\nstream\n",()=>{push(jpg);push("\nendstream")});
+ }
+ const xrefPos=pos;
+ let xr="xref\n0 "+(3*n+3)+"\n0000000000 65535 f \n";
+ for(let i=1;i<=3*n+2;i++)xr+=(offs[i]+"").padStart(10,"0")+" 00000 n \n";
+ push(xr+"trailer\n<< /Size "+(3*n+3)+" /Root 1 0 R >>\nstartxref\n"+xrefPos+"\n%%EOF");
+ return new Blob(parts,{type:"application/pdf"});
+}
+function imgToCanvas(src,W,H){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const sc=Math.max(W/im.naturalWidth,H/im.naturalHeight);x.drawImage(im,(W-im.naturalWidth*sc)/2,(H-im.naturalHeight*sc)/2,im.naturalWidth*sc,im.naturalHeight*sc);res(c)};im.onerror=()=>rej(new Error("Could not load the poster image"));im.src=src})}
+function jpegPage(c){return{data:c.toDataURL("image/jpeg",0.92),w:c.width,h:c.height}}
+function textPageCanvas(p,W,H){
+ const m=p.mashal;const story=(p.textLang==="he")?m.storyHe:(p.textLang==="en")?m.storyEn:(m.storyHe||m.storyEn);
+ const expl=(p.textLang==="he")?m.explHe:(p.textLang==="en")?m.explEn:(m.explHe||m.explEn);
+ const title=(p.textLang==="en")?m.titleEn:(p.textLang==="he")?m.titleHe:[m.titleHe,m.titleEn].filter(Boolean).join("  \u00b7  ");
+ const rtl=p.textLang==="he";const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+ x.fillStyle="#faf6ec";x.fillRect(0,0,W,H);
+ const inPx=v=>Math.round(v*150);const margin=inPx(1);const maxW=W-2*margin;
+ const wrap=(ctx,text,maxWf,font)=>{ctx.font=font;const words=(text||"").split(/\s+/);const lines=[];let line="";for(const w of words){const t=line?line+" "+w:w;if(ctx.measureText(t).width>maxWf&&line){lines.push(line);line=w}else line=t}if(line)lines.push(line);return lines};
+ let scale=1;const layout=()=>{const tf="700 "+inPx(0.8)*scale+'px "Frank Ruhl Libre", serif';const sf=inPx(0.45)*scale+'px "Frank Ruhl Libre", serif';const ef="italic "+inPx(0.4)*scale+'px "Cormorant Garamond", serif';const srcf=inPx(0.22)+'px sans-serif';
+  const tl=wrap(x,title,maxW,tf),sl=wrap(x,story,maxW,sf),el=expl?wrap(x,expl,maxW,ef):[];
+  const src=(m.sourceName||m.sourceUrl)?"Source: "+(m.sourceName||"")+(m.sourceUrl?" "+m.sourceUrl:""):"";
+  const srcL=src?wrap(x,src,maxW,srcf):[];
+  const h=tl.length*inPx(0.8)*scale*1.3+inPx(0.4)+sl.length*inPx(0.45)*scale*1.55+(el.length?inPx(0.5)+el.length*inPx(0.4)*scale*1.5:0)+(srcL.length?inPx(0.5)+srcL.length*inPx(0.22)*1.4:0);
+  return{tf,sf,ef,srcf,tl,sl,el,srcL,h}};
+ let L=layout();let guard=0;while(L.h>H-2*margin&&guard++<10){scale*=0.92;L=layout()}
+ let y=margin+Math.max(0,(H-2*margin-L.h)/2);
+ x.textBaseline="top";x.direction=rtl?"rtl":"ltr";x.textAlign=rtl?"right":"left";const xL=margin,xR=W-margin;
+ x.fillStyle="#241f18";x.font=L.tf;L.tl.forEach(l=>{x.fillText(l,rtl?xR:xL,y);y+=inPx(0.8)*scale*1.3});y+=inPx(0.4);
+ x.font=L.sf;x.fillStyle="#2b2620";L.sl.forEach(l=>{x.fillText(l,rtl?xR:xL,y);y+=inPx(0.45)*scale*1.55});
+ if(L.el.length){y+=inPx(0.5);x.strokeStyle="#d9c9a6";x.lineWidth=2;x.beginPath();x.moveTo(xL,y-inPx(0.25));x.lineTo(xR,y-inPx(0.25));x.stroke();x.font=L.ef;x.fillStyle="#4b4234";L.el.forEach(l=>{x.fillText(l,rtl?xR:xL,y);y+=inPx(0.4)*scale*1.5})}
+ if(L.srcL.length){y+=inPx(0.5);x.font=L.srcf;x.fillStyle="#6f6558";L.srcL.forEach(l=>{x.fillText(l,rtl?xR:xL,y);y+=inPx(0.22)*1.4})}
+ return c;
+}
 /* ----- settings ----- */
 function renderSettings(){
  viewEl.innerHTML=`<div class="card"><h2>Settings</h2><p class="sub">The Gemini API key powers mashal lookup and image generation. It is stored only in this browser (localStorage) and is sent only to Google's API.</p>
@@ -420,16 +479,31 @@ async function exportPng(p){
   let url;
   if(p.placement==="panel"){url=await composeCanvas(p)}
   else{const img=document.getElementById("mainImg");const S=SIZES[p.sizeKey]||SIZES["24x36"];const dpi=150;const W=Math.round(S.w*dpi),H=Math.round(S.h*dpi);const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");const sc=Math.max(W/img.naturalWidth,H/img.naturalHeight);const dw=img.naturalWidth*sc,dh=img.naturalHeight*sc;x.drawImage(img,(W-dw)/2,(H-dh)/2,dw,dh);url=c.toDataURL("image/png")}
-  download(url,(p.title||"mashal").replace(/[^\w\- ]+/g,"")+"-"+p.sizeKey+".png");setStatus("PNG downloaded.");
+  await saveFile(url,(p.title||"mashal").replace(/[^\w\- ]+/g,"")+"-"+p.sizeKey+".png");
  }catch(e){setStatus(e.message,true)}
 }
-function printPoster(p){
+async function printPoster(p){
  const img=document.getElementById("mainImg");if(!img||!img.src){setStatus("Generate a picture first.",true);return}
  const S=SIZES[p.sizeKey]||SIZES["24x36"];const m=p.mashal;
  const story=(p.textLang==="he")?m.storyHe:(p.textLang==="en")?m.storyEn:(m.storyHe||m.storyEn);
  const expl=(p.textLang==="he")?m.explHe:(p.textLang==="en")?m.explEn:(m.explHe||m.explEn);
  const title=(p.textLang==="en")?m.titleEn:(p.textLang==="he")?m.titleHe:[m.titleHe,m.titleEn].filter(Boolean).join(" · ");
  const rtlDir=p.textLang==="he"?"rtl":"ltr";
+ if(window.MashalSaver&&window.MashalSaver.begin){
+  setStatus("Building the PDF…");
+  try{
+   const dpi=150;const W=Math.round(S.w*dpi),H=Math.round(S.h*dpi);const pages=[];
+   if(p.placement==="panel"){const pngUrl=await composeCanvas(p);const pc=await imgToCanvas(pngUrl,W,H);pages.push(jpegPage(pc))}
+   else{const ic=await imgToCanvas(img.src,W,H);pages.push(jpegPage(ic));pages.push(jpegPage(textPageCanvas(p,W,H)))}
+   const blob=buildPdf(pages,S.w*72,S.h*72);
+   const name=(p.title||"mashal").replace(/[^\w\- ]+/g,"")+"-poster.pdf";
+   const fr=new FileReader();const b64=await new Promise((res,rej)=>{fr.onload=()=>res(String(fr.result).slice(String(fr.result).indexOf(",")+1));fr.onerror=()=>rej(new Error("Could not read the PDF"));fr.readAsDataURL(blob)});
+   window.MashalSaver.begin(name);for(let i=0;i<b64.length;i+=60000)window.MashalSaver.chunk(b64.slice(i,i+60000));
+   const r=window.MashalSaver.end()||"";if(r.indexOf("ERR")===0)throw new Error(r.slice(3));
+   setStatus("PDF saved to "+r);
+  }catch(e){setStatus(e.message,true)}
+  return;
+ }
  const w=window.open("","_blank");
  w.document.write(`<!doctype html><html><head><title>${esc(p.title)} - poster</title>
  <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Cormorant+Garamond:ital@0;1&display=swap" rel="stylesheet">
