@@ -149,7 +149,7 @@ async function callImage(prompt,prevB64,ar){
  const d=img.inlineData||img.inline_data;
  return"data:image/"+(d.mimeType||"image/png").replace("image/","")+";base64,"+d.data;
 }
-function parseJSON(t){t=t.trim().replace(/^```(json)?/i,"").replace(/```$/,"»).trim();const s=t.search(/[\{\[]/);if(s<0)throw new Error("no JSON found");const e=Math.max(t.lastIndexOf("}"),t.lastIndexOf("]"));return JSON.parse(t.slice(s,e+1))}
+function parseJSON(t){t=t.trim().replace(/^```(json)?/i,"").replace(/```$/,"").trim();const s=t.search(/[\{\[]/);if(s<0)throw new Error("no JSON found");const e=Math.max(t.lastIndexOf("}"),t.lastIndexOf("]"));return JSON.parse(t.slice(s,e+1))}
 function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
 /* ---------- render ---------- */
 const viewEl=document.getElementById("view");
@@ -168,7 +168,7 @@ function renderHome(){
  document.getElementById("importFile").onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const p=JSON.parse(rd.result);if(!p.id)p.id="p"+Date.now();p.createdAt=p.createdAt||Date.now();p.updatedAt=Date.now();upsertProject(p);render();setStatus("Imported.")}catch(err){alert("Could not read that file: "+err.message)}};rd.readAsText(f)};
  viewEl.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{state.currentId=b.dataset.open;state.view="editor";render()});
  viewEl.querySelectorAll("[data-dup]").forEach(b=>b.onclick=()=>{const p=JSON.parse(JSON.stringify(getProject(b.dataset.dup)));p.id="p"+Date.now();p.title+=" (copy)";p.versions=[];p.currentVersion=-1;upsertProject(p);render()});
- viewEl.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const p=getProject(b.dataset.del);if(confirm("Delete project '"+p.title+"'? Images go with it.")){saveProjects(loadProjects().filter(x=>x.id!==p.id));p.versions.forEach((v,i)=>imgDel(imgKey(p.id,i)));render()}});
+ viewEl.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const p=getProject(b.dataset.del);if(confirm("Delete project '"+p.title+"'? Images go with it.")){loadProjects().filter?0:0;saveProjects(loadProjects().filter(x=>x.id!==p.id));p.versions.forEach((v,i)=>imgDel(imgKey(p.id,i)));render()}});
  viewEl.querySelectorAll("[data-export]").forEach(b=>b.onclick=()=>{const p=getProject(b.dataset.export);downloadJSON(p,p.title.replace(/[^\w\- ]+/g,"")+".json")});
  list.forEach(p=>imgGet(imgKey(p.id,p.currentVersion>=0?p.currentVersion:0)).then(u=>{if(u){const im=viewEl.querySelector(`[data-thumb="${p.id}"]`);if(im)im.src=u}}));
 }
@@ -192,11 +192,13 @@ function currentP(){return getProject(state.currentId)}
 function renderEditor(){
  const p=currentP();if(!p){state.view="home";render();return}
  const he=p.mashal;
+ const storyFor=(p.textLang==="he")?he.storyHe:(p.textLang==="en")?he.storyEn:(he.storyHe||he.storyEn);
+ const explFor=(p.textLang==="he")?he.explHe:(p.textLang==="en")?he.explEn:(he.explHe||he.explEn);
  viewEl.innerHTML=`
  <div class="card"><div class="row"><button class="ghost tiny" id="backBtn">&larr; Projects</button><input type="text" id="pTitle" value="${esc(p.title)}" style="flex:1;max-width:420px;font-size:17px;font-weight:bold"><span class="spacer" style="flex:1"></span><span class="muted" id="savedNote"></span></div></div>
 
  <div class="card"><h2>1 &middot; The mashal</h2><p class="sub">Paste your own text, have the app find a classic mashal, or give a few words of one you remember. Found mashalim come with their source, never invented.</p>
-  <div class="tabs"><button id="tabPaste" class="on">Paste my own</button><button id="tabSuggest">Suggest one for me</button><button id="tabFind">A few words</button></div>
+  <div class="tabs"><button id="tabPaste" class="${'on'}">Paste my own</button><button id="tabSuggest">Suggest one for me</button><button id="tabFind">A few words</button></div>
   <div id="pastePane">
    <div class="duo"><div><label class="fld">Title (Hebrew)</label><input type="text" id="fTitleHe" dir="rtl" value="${esc(he.titleHe)}"></div>
    <div><label class="fld">Title (English)</label><input type="text" id="fTitleEn" value="${esc(he.titleEn)}"></div></div>
@@ -255,7 +257,7 @@ function renderEditor(){
  loadCurrentImage(p);
 }
 function wireEditor(p){
- const save=()=>{upsertProject(p);const n=document.getElementById("savedNote");if(n){n.textContent="saved";setTimeout(()=>{const x=document.getElementById("savedNote");if(x)x.textContent=""},1200)}};
+ const save=()=>{upsertProject(p);document.getElementById("savedNote").textContent="saved";setTimeout(()=>{const n=document.getElementById("savedNote");if(n)n.textContent=""},1200)};
  document.getElementById("backBtn").onclick=()=>{state.view="home";render()};
  const t=document.getElementById("pTitle");t.oninput=()=>{p.title=t.value;save()};
  const bind=(id,field)=>{const el=document.getElementById(id);el.oninput=()=>{p.mashal[field]=el.value;if(field==="titleHe"||field==="titleEn")p.title=(p.mashal.titleEn||p.mashal.titleHe||"Untitled mashal");save()}};["fTitleHe","fTitleEn","fStoryHe","fStoryEn","fExplHe","fExplEn"].forEach((id,i)=>bind(id,["titleHe","titleEn","storyHe","storyEn","explHe","explEn"][i]));
@@ -287,7 +289,7 @@ function wireEditor(p){
 function langInstruction(lang){return lang==="he"?"Write the story AND the explanation in Hebrew.":lang==="en"?"Write the story AND the explanation in English.":"Write the story in Hebrew and the explanation in English."}
 async function fetchMashal(p,fragments,save){
  const out=document.getElementById(fragments?"findOut":"suggestOut");const btn=document.getElementById(fragments?"btnFind":"btnSuggest");
- setStatus("Searching the web for the mashal…");btn.disabled=true;
+ setStatus("Searching the web for the mashal…");btn.disabled=true;out.innerHTML="";
  const langI=langInstruction(p.textLang);
  const prompt=(fragments?
   `A person remembers a classic Jewish mashal (parable) only by these fragments: "${fragments}". Identify the REAL mashal they most likely mean. Search the web. Use only a mashal that is genuinely documented; do NOT invent or embellish one. If several are plausible, pick the best-known match.`:
@@ -301,7 +303,7 @@ async function fetchMashal(p,fragments,save){
   <p style="white-space:pre-wrap" class="muted">${esc(m.explanation_en||m.explanation_he||"")}</p>
   <p class="srcnote">${m.source_name?("Source: "+esc(m.source_name)):""} ${m.source_url?`<a target="_blank" rel="noopener" href="${esc(m.source_url)}">${esc(m.source_url)}</a>`:(cites[0]?`<a target="_blank" rel="noopener" href="${esc(cites[0].uri)}">${esc(cites[0].title||cites[0].uri)}</a>`:"")}</p>
   <div class="row"><button class="act" id="acceptM">This is the one</button><button class="ghost" id="againM">Try another</button></div></div>`;
-  document.getElementById("acceptM").onclick=()=>{p.mashal.titleHe=m.title_he||p.mashal.titleHe;p.mashal.titleEn=m.title_en||p.mashal.titleEn;p.mashal.storyHe=m.story_he||p.mashal.storyHe;p.mashal.storyEn=m.story_en||p.mashal.storyEn;p.mashal.explHe=m.explanation_he||p.mashal.explHe;p.mashal.explEn=m.explanation_en||p.mashal.explEn;p.mashal.sourceName=m.source_name||(cites[0]&&cites[0].title)||p.mashal.sourceName;p.mashal.sourceUrl=m.source_url||(cites[0]&&cites[0].uri)||p.mashal.sourceUrl;p.title=m.title_en||m.title_he||p.title;save();renderEditor();setStatus("Saved the mashal.")};
+  document.getElementById("acceptM").onclick=()=>{p.mashal.titleHe=m.title_he||p.mashal.titleHe;p.mashal.titleEn=m.title_en||p.mashal.titleEn;p.mashal.storyHe=m.story_he||p.mashal.storyHe;p.mashal.storyEn=m.story_en||p.mashal.storyEn;p.mashal.explHe=m.explanation_he||p.mashal.explHe;p.mashal.explEn=m.explanation_en||p.mashal.explEn;p.mashal.sourceName=m.source_name||(cites[0]&&cites[0].title)||p.mashal.sourceName;p.mashal.sourceUrl=m.source_url||(cites[0]&&cites[0].uri)||p.mashal.sourceUrl;p.title=m.title_en||m.title_he||p.title;save();setStatus("Saved the mashal.");renderEditor()};
   document.getElementById("againM").onclick=()=>fetchMashal(p,fragments,save);
   setStatus("");
  }catch(e){setStatus(e.message,true)}finally{btn.disabled=false}
@@ -315,8 +317,8 @@ async function proposeConcepts(p,save){
   const prompt=`Here is a Jewish mashal (parable):\n${mashalSummary(p)}\n\nPropose exactly THREE distinct single-image concepts that each encapsulate the parable's story for a large art poster. Style will be: ${styleText(p)}${p.notes?" Content notes: "+p.notes:""}. Return ONLY JSON: [{"name":"short name","description":"one vivid sentence describing the exact scene: subjects, setting, light, mood"}]. No text or lettering may appear in the image.`;
   const{text}=await callText(prompt,false);
   p.concepts=parseJSON(text);p.conceptChoice=null;save();
-  renderEditor();setStatus("Pick a concept, or describe your own idea.");
- }catch(e){setStatus(e.message,true)}finally{const b=document.getElementById("btnConcepts");if(b)b.disabled=false}
+  setStatus("Pick a concept, or describe your own idea.");renderEditor();
+ }catch(e){setStatus(e.message,true)}finally{document.getElementById("btnConcepts").disabled=false}
 }
 function buildImagePrompt(p){
  const base=p.conceptChoice!=null&&p.concepts[p.conceptChoice]?p.concepts[p.conceptChoice].description:p.customIdea;
@@ -336,14 +338,14 @@ async function generateImage(p,save,refinement){
   p.versions.push({ts:Date.now(),prompt:refinement?("refine: "+refinement):prompt});
   p.currentVersion=p.versions.length-1;
   await imgPut(imgKey(p.id,p.currentVersion),url);save();
-  renderEditor();setStatus("");
+  setStatus("");renderEditor();
  }catch(e){setStatus(e.message,true)}finally{btn.disabled=p.concepts.length===0&&!p.customIdea;rb.disabled=false}
 }
 async function loadCurrentImage(p){
  const versionsEl=document.getElementById("versions");
  versionsEl.innerHTML=p.versions.map((v,i)=>`<img data-ver="${i}" class="${i===p.currentVersion?"cur":""}" alt="version ${i+1}">`).join("");
- versionsEl.querySelectorAll("[data-ver]").forEach(th=>{imgGet(imgKey(p.id,parseInt(th.dataset.ver))).then(u=>{if(u)th.src=u});th.onclick=()=>{p.currentVersion=parseInt(th.dataset.ver);upsertProject(p);loadCurrentImage(p)}});
- if(p.currentVersion>=0){const u=await imgGet(imgKey(p.id,p.currentVersion));if(u){const img=document.getElementById("mainImg"),ph=document.getElementById("imgPh");if(img){img.src=u;img.style.display="block";if(ph)ph.style.display="none"}}}
+ versionsEl.querySelectorAll("[data-ver]").forEach(th=>{imgGet(imgKey(p.id,parseInt(th.dataset.ver))).then(u=>{if(u)th.src=u});th.onclick=()=>{p.currentVersion=parseInt(th.dataset.ver);upsertProject(p);loadCurrentImage(p);refreshPreview(p)}});
+ if(p.currentVersion>=0){const u=await imgGet(imgKey(p.id,p.currentVersion));if(u){const box=document.getElementById("imgBox"),img=document.getElementById("mainImg"),ph=document.getElementById("imgPh");if(img){img.src=u;img.style.display="block";if(ph)ph.style.display="none"}}}
  refreshPreview(p);
  const can=(p.currentVersion>=0);const bp=document.getElementById("btnPng"),br=document.getElementById("btnPrint");if(bp){bp.disabled=!can;br.disabled=!can}
 }
@@ -360,10 +362,12 @@ function refreshPreview(p){
  }
 }
 /* ----- export ----- */
+function hexToRgba(h,a){const n=parseInt(h.slice(1),16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`}
 async function composeCanvas(p){
  const img=document.getElementById("mainImg");if(!img||!img.src)throw new Error("Generate a picture first.");
  const S=SIZES[p.sizeKey]||SIZES["24x36"];const dpi=150;const W=Math.round(S.w*dpi),H=Math.round(S.h*dpi);
  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+ /* cover-fit the source image */
  const iw=img.naturalWidth,ih=img.naturalHeight;const sc=Math.max(W/iw,H/ih);const dw=iw*sc,dh=ih*sc;
  x.drawImage(img,(W-dw)/2,(H-dh)/2,dw,dh);
  if(p.placement==="panel"){
@@ -429,7 +433,7 @@ function printPoster(p){
   w.document.write(`<div class="pg"><img src="${img.src}"><div class="panel" dir="${rtlDir}"><h1>${title}</h1><div class="story">${esc(story)}</div>${p.includeExplanation&&expl?`<div class="expl">${esc(expl)}</div>`:""}</div></div>`);
  }else{
   w.document.write(`<div class="pg"><img src="${img.src}"></div>`);
-  w.document.write(`<div class="textpg" dir="${rtlDir}"><h1>${title}</h1><div class="story">${esc(story)}</div>${expl?`<div class="expl">${esc(expl)}</div>":""}${m.sourceName||m.sourceUrl?`<div class="src">Source: ${esc(m.sourceName||"")} ${m.sourceUrl?esc(m.sourceUrl):""}</div>`:""}</div>`);
+  w.document.write(`<div class="textpg" dir="${rtlDir}"><h1>${title}</h1><div class="story">${esc(story)}</div>${expl?`<div class="expl">${esc(expl)}</div>`:""}${m.sourceName||m.sourceUrl?`<div class="src">Source: ${esc(m.sourceName||"")} ${m.sourceUrl?esc(m.sourceUrl):""}</div>`:""}</div>`);
  }
  w.document.write("</body></html>");w.document.close();
  setTimeout(()=>{w.focus();w.print()},900);
